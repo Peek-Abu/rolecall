@@ -14,6 +14,10 @@ class SchemaTest extends AbstractPostgresTest {
 
   @Test
   void migrationCreatesTablesAndGeneratedSearchVector() {
+    // Postgres container is shared across test classes (AbstractPostgresTest); clear any
+    // leftover rows from other DB tests so this assertion is independent of run order.
+    jdbc.update("DELETE FROM jobs");
+    jdbc.update("DELETE FROM board_pool");
     jdbc.update(
         """
         INSERT INTO jobs (provider, company_token, external_id, company_name, title,
