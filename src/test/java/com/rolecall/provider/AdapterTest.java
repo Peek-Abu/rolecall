@@ -113,17 +113,26 @@ class AdapterTest {
   }
 
   @Test
-  void leverDescriptionIsCappedAndStripped() {
+  void leverSingleFieldDescriptionIsCapped() {
     String longText = "y".repeat(30000);
     String json =
         """
         [{"id":"L1","text":"T","hostedUrl":"https://u",
-          "descriptionPlain":"%s","additionalPlain":"&lt;b&gt;perks&lt;/b&gt;"}]
+          "descriptionPlain":"%s"}]
         """.formatted(longText);
     NormalizedPosting p = lever.parse(json).get(0);
     assertThat(p.description()).hasSizeLessThanOrEqualTo(20000);
-    // additionalPlain got joined then entity-decoded/stripped before the cap cut it off
-    assertThat(p.description()).doesNotContain("&lt;");
+  }
+
+  @Test
+  void leverDescriptionIsHtmlStripped() {
+    String json =
+        """
+        [{"id":"L1","text":"T","hostedUrl":"https://u",
+          "descriptionPlain":"Great &lt;b&gt;perks&lt;/b&gt; here"}]
+        """;
+    NormalizedPosting p = lever.parse(json).get(0);
+    assertThat(p.description()).contains("perks").doesNotContain("&lt;").doesNotContain("<b>");
   }
 
   @Test
