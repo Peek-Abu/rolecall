@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: rolecall
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/rolecall}
+    username: ${DB_USER:rolecall}
+    password: ${DB_PASSWORD:rolecall}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+
+rolecall:
+  api-key: ${ROLECALL_API_KEY:dev-key-change-me}
+  seed:
+    enabled: false
+  ingest:
+    cron: "0 0 11 * * *"          # daily, 11:00 UTC
+    per-host-concurrency: 6
+    requests-per-second: 4.0
+    failure-threshold: 5
+    http-timeout-seconds: 20
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
