@@ -36,8 +36,8 @@ public class LeverAdapter implements ProviderAdapter {
     List<NormalizedPosting> out = new ArrayList<>();
     for (JsonNode job : root) {
       JsonNode cats = job.path("categories");
-      String description = joinNonNull(
-          textOrNull(job, "descriptionPlain"), textOrNull(job, "additionalPlain"));
+      String description = HtmlText.toPlainText(
+          joinRaw(textOrNull(job, "descriptionPlain"), textOrNull(job, "additionalPlain")));
       NormalizedPosting p = new NormalizedPosting(
           textOrNull(job, "id"),
           textOrNull(job, "text"),
@@ -52,12 +52,9 @@ public class LeverAdapter implements ProviderAdapter {
     return out;
   }
 
-  private static String joinNonNull(String a, String b) {
+  private static String joinRaw(String a, String b) {
     if (a == null) return b;
     if (b == null) return a;
-    String joined = a + " " + b;
-    return joined.length() > HtmlText.MAX_DESCRIPTION_CHARS
-        ? joined.substring(0, HtmlText.MAX_DESCRIPTION_CHARS)
-        : joined;
+    return a + " " + b;
   }
 }

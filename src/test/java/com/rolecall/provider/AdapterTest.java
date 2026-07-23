@@ -113,6 +113,20 @@ class AdapterTest {
   }
 
   @Test
+  void leverDescriptionIsCappedAndStripped() {
+    String longText = "y".repeat(30000);
+    String json =
+        """
+        [{"id":"L1","text":"T","hostedUrl":"https://u",
+          "descriptionPlain":"%s","additionalPlain":"&lt;b&gt;perks&lt;/b&gt;"}]
+        """.formatted(longText);
+    NormalizedPosting p = lever.parse(json).get(0);
+    assertThat(p.description()).hasSizeLessThanOrEqualTo(20000);
+    // additionalPlain got joined then entity-decoded/stripped before the cap cut it off
+    assertThat(p.description()).doesNotContain("&lt;");
+  }
+
+  @Test
   void providerLookup() {
     ProviderAdapters adapters =
         new ProviderAdapters(List.of(greenhouse, lever, ashby));
