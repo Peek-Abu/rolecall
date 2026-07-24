@@ -1,6 +1,7 @@
 package com.rolecall.pool;
 
 import com.rolecall.ingest.IngestionService;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.util.Map;
@@ -31,7 +32,7 @@ public class AdminController {
   }
 
   @PostMapping("/boards")
-  public ResponseEntity<Map<String, Object>> addBoard(@RequestBody AddBoardRequest request) {
+  public ResponseEntity<Map<String, Object>> addBoard(@Valid @RequestBody AddBoardRequest request) {
     Optional<BoardPool> existing =
         boards.findByProviderAndToken(request.provider(), request.token());
     if (existing.isPresent()) {

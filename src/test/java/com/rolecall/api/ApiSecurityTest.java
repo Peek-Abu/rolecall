@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.rolecall.AbstractPostgresTest;
+import java.net.URI;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -67,6 +68,21 @@ class ApiSecurityTest extends AbstractPostgresTest {
     mvc.perform(post("/v1/admin/ingest").header("X-Api-Key", "test-key"))
         .andExpect(status().isAccepted())
         .andExpect(jsonPath("$.status").value("started"));
+  }
+
+  @Test
+  void percentEncodedV1PathStillRequiresApiKey() throws Exception {
+    // "%76%31" decodes to "v1"; must NOT bypass auth.
+    // Use a pre-built URI (not the uriTemplate overload) so MockMvc doesn't
+    // re-encode the literal "%" characters we intend to send on the wire.
+    mvc.perform(post(URI.create("/%76%31/admin/ingest")))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void matrixParamV1PathStillRequiresApiKey() throws Exception {
+    mvc.perform(post(URI.create("/v1;x=1/admin/ingest")))
+        .andExpect(status().isUnauthorized());
   }
 
   @Test
