@@ -252,3 +252,26 @@ the board seeder, and API security (auth + admin + actuator).
 - **JUnit 5 + Testcontainers (Postgres)** — real integration tests, no mocks
   for the database.
 - **Maven** — build. **Docker / Docker Compose** — local runtime and CI.
+
+## Security & before deploying
+
+This is a local-first v1. Before deploying anywhere reachable beyond your
+own machine, change the following:
+
+- **Change default credentials.** `docker-compose.yml` ships dev defaults
+  for local use only: the Postgres user/password (`rolecall`/`rolecall`)
+  and `ROLECALL_API_KEY` (falls back to `dev-key-change-me`). Set a strong
+  `ROLECALL_API_KEY` and real DB credentials via environment before
+  deploying anywhere reachable. The app fails fast if `rolecall.api-key`
+  is blank.
+- **Actuator exposure.** `/actuator/health` is intentionally unauthenticated
+  (liveness/readiness) and currently shows operational details (active
+  board count, open job count, last sweep time, DB status) because
+  `management.endpoint.health.show-details: always`. These are
+  low-sensitivity operational metrics, but for a public deployment
+  restrict them — e.g. run actuator on a separate internal management
+  port (`management.server.port`), or set `show-details: never` for the
+  public probe.
+- **The `/v1/**` API** requires the `X-Api-Key` header (constant-time
+  checked) and should always be served over TLS in deployment so the key
+  isn't sent in cleartext.

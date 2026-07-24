@@ -10,5 +10,8 @@ RUN mvn -q -DskipTests package
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /app/target/rolecall-*.jar app.jar
+RUN useradd --system --no-create-home --uid 10001 rolecall \
+    && chown -R rolecall:rolecall /app
+USER rolecall
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "app.jar"]
