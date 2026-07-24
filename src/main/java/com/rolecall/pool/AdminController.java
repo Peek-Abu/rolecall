@@ -7,6 +7,9 @@ import jakarta.validation.constraints.NotNull;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -19,6 +22,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/v1/admin")
 public class AdminController {
+
+  private static final Logger log = LoggerFactory.getLogger(AdminController.class);
 
   public record AddBoardRequest(
       @NotNull Provider provider, @NotBlank String token, @NotBlank String companyName) {}
@@ -45,10 +50,16 @@ public class AdminController {
       boards.save(board);
       return ResponseEntity.ok(Map.of("id", board.getId(), "existing", true));
     }
-    BoardPool saved =
-        boards.save(new BoardPool(request.provider(), request.token(), request.companyName()));
-    return ResponseEntity.status(HttpStatus.CREATED)
-        .body(Map.of("id", saved.getId(), "existing", false));
+    try {
+      BoardPool saved =
+          boards.save(new BoardPool(request.provider(), request.token(), request.companyName()));
+      return ResponseEntity.status(HttpStatus.CREATED)
+          .body(Map.of("id", saved.getId(), "existing", false));
+    } catch (DataIntegrityViolationException e) {
+      BoardPool existingNow =
+          boards.findByProviderAndToken(request.provider(), request.token()).orElseThrow();
+      return ResponseEntity.ok(Map.of("id", existingNow.getId(), "existing", true));
+    }
   }
 
   @DeleteMapping("/boards/{id}")
@@ -64,7 +75,11 @@ public class AdminController {
 
   @PostMapping("/ingest")
   public ResponseEntity<Map<String, String>> triggerIngest() {
-    CompletableFuture.runAsync(ingestion::sweep);
+    CompletableFuture.runAsync(ingestion::sweep)
+        .exceptionally(ex -> {
+          log.error("triggered ingest failed", ex);
+          return null;
+        });
     return ResponseEntity.accepted().body(Map.of("status", "started"));
   }
 }

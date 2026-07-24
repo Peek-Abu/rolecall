@@ -3,13 +3,16 @@ package com.rolecall.job;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/v1")
@@ -47,10 +50,14 @@ public class JobSearchController {
   static Instant parseSince(String since) {
     if (since == null || since.isBlank()) return null;
     String s = since.trim().toLowerCase();
-    if (s.matches("\\d+d")) {
-      long days = Long.parseLong(s.substring(0, s.length() - 1));
-      return Instant.now().minus(days, ChronoUnit.DAYS);
+    try {
+      if (s.matches("\\d+d")) {
+        long days = Long.parseLong(s.substring(0, s.length() - 1));
+        return Instant.now().minus(days, ChronoUnit.DAYS);
+      }
+      return LocalDate.parse(s).atStartOfDay(ZoneOffset.UTC).toInstant();
+    } catch (DateTimeParseException | NumberFormatException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "invalid 'since' value");
     }
-    return LocalDate.parse(s).atStartOfDay(ZoneOffset.UTC).toInstant();
   }
 }
