@@ -9,6 +9,25 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rolecall"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rolecall:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/rolecall
+      DB_USER: rolecall
+      DB_PASSWORD: rolecall
+      ROLECALL_API_KEY: ${ROLECALL_API_KEY:-dev-key-change-me}
+      ROLECALL_SEED_ENABLED: "true"
+    ports:
+      - "8080:8080"
 
 volumes:
   pgdata:
