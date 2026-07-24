@@ -1,12 +1,14 @@
 services:
   postgres:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: rolecall
       POSTGRES_USER: rolecall
-      POSTGRES_PASSWORD: rolecall
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-rolecall}
     ports:
-      - "5432:5432"
+      # Bound to localhost: reachable for psql on the host, never exposed externally.
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -17,13 +19,14 @@ services:
 
   rolecall:
     build: .
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/rolecall
       DB_USER: rolecall
-      DB_PASSWORD: rolecall
+      DB_PASSWORD: ${DB_PASSWORD:-rolecall}
       ROLECALL_API_KEY: ${ROLECALL_API_KEY:-dev-key-change-me}
       ROLECALL_SEED_ENABLED: "true"
     ports:
