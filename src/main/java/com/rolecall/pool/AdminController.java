@@ -1,0 +1,69 @@
+package com.rolecall.pool;
+
+import com.rolecall.ingest.IngestionService;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/v1/admin")
+public class AdminController {
+
+  public record AddBoardRequest(
+      @NotNull Provider provider, @NotBlank String token, @NotBlank String companyName) {}
+
+  private final BoardPoolRepository boards;
+  private final IngestionService ingestion;
+
+  public AdminController(BoardPoolRepository boards, IngestionService ingestion) {
+    this.boards = boards;
+    this.ingestion = ingestion;
+  }
+
+  @PostMapping("/boards")
+  public ResponseEntity<Map<String, Object>> addBoard(@RequestBody AddBoardRequest request) {
+    Optional<BoardPool> existing =
+        boards.findByProviderAndToken(request.provider(), request.token());
+    if (existing.isPresent()) {
+      BoardPool board = existing.get();
+      board.setActive(true);
+      if (board.getStatus() == BoardStatus.DEAD) {
+        board.setStatus(BoardStatus.OK);
+        board.setConsecutiveFailures(0);
+      }
+      boards.save(board);
+      return ResponseEntity.ok(Map.of("id", board.getId(), "existing", true));
+    }
+    BoardPool saved =
+        boards.save(new BoardPool(request.provider(), request.token(), request.companyName()));
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(Map.of("id", saved.getId(), "existing", false));
+  }
+
+  @DeleteMapping("/boards/{id}")
+  public ResponseEntity<Void> deactivateBoard(@PathVariable long id) {
+    return boards.findById(id)
+        .map(board -> {
+          board.setActive(false);
+          boards.save(board);
+          return ResponseEntity.noContent().<Void>build();
+        })
+        .orElse(ResponseEntity.notFound().build());
+  }
+
+  @PostMapping("/ingest")
+  public ResponseEntity<Map<String, String>> triggerIngest() {
+    CompletableFuture.runAsync(ingestion::sweep);
+    return ResponseEntity.accepted().body(Map.of("status", "started"));
+  }
+}
