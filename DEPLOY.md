@@ -133,23 +133,55 @@ on it). rolecall auto-prunes dead tokens (5 consecutive failures → `DEAD`).
 
 ## Recommended: put TLS in front (so the API key isn't sent in cleartext)
 
-For anything beyond testing, terminate HTTPS with a reverse proxy. Caddy does
-automatic Let's Encrypt certs if you point a domain at the VM:
+Over plain `http://`, the `X-Api-Key` header travels in cleartext. For anything
+beyond a quick test, terminate HTTPS with the bundled **Caddy overlay**
+(`docker-compose.caddy.yml` + `Caddyfile`), which gets an automatic, trusted
+Let's Encrypt certificate. You just need a public hostname pointing at the VM.
 
-1. Open port 443 in the VCN security list + host iptables (same as step 2, port
-   443, and 80 for the ACME challenge).
-2. Add a Caddy service (needs a DNS record for `rolecall.yourdomain.com` → VM IP):
+### 1. Get a hostname (free option: DuckDNS)
+
+1. Sign in at <https://www.duckdns.org> (GitHub/Google login).
+2. Create a subdomain, e.g. `rolecall-you`, and set its IP to the VM's **public
+   IP**. You now have `rolecall-you.duckdns.org` → VM.
+   (Any hostname works — a domain you own with an `A` record is equally fine.)
+
+### 2. Open 80 + 443, and close public 8080
+
+HTTPS serves on 443; Let's Encrypt's HTTP-01 challenge needs 80. Since Caddy now
+fronts the app, 8080 no longer needs to be reachable from the internet.
+
+- **VCN security list:** add Ingress rules for TCP **80** and **443** (source
+  `0.0.0.0/0`). **Remove** the earlier port-8080 ingress rule so the app is only
+  reachable via HTTPS.
+- **Host iptables** (same gotcha as step 2):
 
 ```bash
-# Caddyfile
-rolecall.yourdomain.com {
-    reverse_proxy localhost:8080
-}
+sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80  -j ACCEPT
+sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+sudo netfilter-persistent save
 ```
 
-Then callers use `https://rolecall.yourdomain.com/v1/...` and the key travels
-encrypted. (When you build the tracker's Discover view, it should call rolecall
-**server-side only** so the key never reaches a browser.)
+### 3. Set the domain and relaunch with the overlay
+
+```bash
+echo "ROLECALL_DOMAIN=rolecall-you.duckdns.org" >> .env
+
+docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d --build
+docker compose -f docker-compose.yml -f docker-compose.caddy.yml logs -f caddy
+# watch for "certificate obtained successfully" — first issuance takes ~30s
+```
+
+### 4. Verify
+
+```bash
+curl -s https://rolecall-you.duckdns.org/actuator/health          # {"status":"UP",...}
+curl -s -H "X-Api-Key: $KEY" "https://rolecall-you.duckdns.org/v1/jobs?include=react&pageSize=3"
+```
+
+Callers now use `https://rolecall-you.duckdns.org/v1/...` and the key travels
+encrypted. From here on, always start the stack with **both** compose files (the
+overlay is what runs Caddy). When you build the tracker's Discover view, it
+should call rolecall **server-side only** so the key never reaches a browser.
 
 ## Operating it
 

@@ -1,0 +1,30 @@
+# TLS overlay — run alongside the base compose to put HTTPS in front of rolecall
+# via Caddy (automatic Let's Encrypt certificates).
+#
+# Usage (on a public host with a domain pointing at it):
+#   docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d --build
+#
+# Requirements:
+#   - ROLECALL_DOMAIN set in .env  (a public hostname resolving to this host's IP)
+#   - ports 80 and 443 open in the firewall (80 is needed for the ACME challenge)
+#   - port 8080 kept CLOSED to the internet — Caddy reaches the app over the
+#     internal compose network at rolecall:8080, so it never needs public 8080.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - rolecall
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ROLECALL_DOMAIN: ${ROLECALL_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data       # persists issued certs across restarts
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

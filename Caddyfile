@@ -1,0 +1,6 @@
+{$ROLECALL_DOMAIN} {
+	# Terminate HTTPS here (automatic Let's Encrypt cert for $ROLECALL_DOMAIN)
+	# and forward to the app over the internal compose network. rolecall's
+	# 8080 is never exposed to the internet — only Caddy talks to it.
+	reverse_proxy rolecall:8080
+}
