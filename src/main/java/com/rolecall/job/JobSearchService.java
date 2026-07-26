@@ -68,7 +68,7 @@ public class JobSearchService {
         : "0.0";
 
     String sql =
-        "SELECT j.id, j.company_name, j.provider, j.title, j.location, j.url, j.posted_at, "
+        "SELECT j.id, j.company_name, j.provider, j.company_token, j.title, j.location, j.url, j.posted_at, "
             + scoreExpr + " AS score, "
             + "ARRAY(SELECT t FROM unnest(?) AS t WHERE j.search_vector @@ websearch_to_tsquery('english', t)) AS matched "
             + "FROM jobs j " + where
@@ -131,6 +131,7 @@ public class JobSearchService {
         rs.getLong("id"),
         rs.getString("company_name"),
         rs.getString("provider").toLowerCase(),
+        rs.getString("company_token"),
         rs.getString("title"),
         rs.getString("location"),
         rs.getString("url"),
