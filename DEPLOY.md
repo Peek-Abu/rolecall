@@ -220,9 +220,14 @@ Two caveats worth knowing before you turn this on:
   any address range you can predict or that Convex publishes. Allowlisting it
   would break Discover the moment Convex moved hosts. It stays key-plus-TLS.
 
-The client IP comes from the leftmost `X-Forwarded-For` entry, which is only
-trustworthy because Caddy is the sole path to the app port. If you ever expose
-8080 directly, turn the allowlist off — a caller could forge the header.
+The client IP comes from the **rightmost** `X-Forwarded-For` entry — the one
+Caddy itself wrote. Anything to its left was sent by the caller and could be
+forged, so trusting the leftmost entry would let anyone through by sending
+`X-Forwarded-For: <an-allowed-ip>`. The Caddyfile additionally replaces the
+header with the real peer address rather than appending to it.
+
+This holds for one proxy hop. If you ever put a CDN or load balancer in front of
+Caddy, revisit `AdminIpAllowlistInterceptor` before relying on the allowlist.
 
 ## Operating it
 

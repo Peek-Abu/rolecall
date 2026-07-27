@@ -303,7 +303,15 @@ own machine, change the following:
   hosts. Keep that endpoint guarded by the key + TLS, and rotate the key if
   it leaks.
 
-  Behind a reverse proxy the client address is read from the leftmost
-  `X-Forwarded-For` entry. That header is caller-supplied, so this is only
-  sound because Caddy is the sole route to the app port — do not enable the
-  allowlist on a deployment that exposes 8080 directly.
+  Behind a reverse proxy the client address is read from the **rightmost**
+  `X-Forwarded-For` entry. A proxy appends the address it received the
+  connection from, so with one trusted hop the last entry is the only one it
+  wrote; everything left of it came from the caller and is forgeable. The
+  Caddyfile also pins the header to `{remote_host}`, discarding client-supplied
+  values before they reach the app. Both are needed — the parsing keeps the
+  check sound if the proxy config changes, and the proxy config keeps it sound
+  if another hop is added.
+
+  This assumes exactly one trusted proxy. Putting a CDN or load balancer in
+  front shifts which entry is trustworthy, and `AdminIpAllowlistInterceptor`
+  must be revisited alongside it.

@@ -41,14 +41,41 @@ class AdminIpAllowlistTest extends AbstractPostgresTest {
   }
 
   @Test
-  void prefersForwardedForBehindProxy() throws Exception {
-    // Caddy forwards from the container network; the real caller is in the header.
+  void usesForwardedForBehindProxy() throws Exception {
+    // Caddy pins the header to the peer address, so the normal case is a single
+    // entry and the socket address is the proxy's.
     mvc.perform(
             get("/v1/admin/stats")
                 .header("X-Api-Key", "test-key")
-                .header("X-Forwarded-For", "203.0.113.9, 172.18.0.1")
+                .header("X-Forwarded-For", "203.0.113.9")
                 .with(remoteAddr("172.18.0.1")))
         .andExpect(status().isOk());
+  }
+
+  @Test
+  void forgedForwardedForEntryCannotBypassAllowlist() throws Exception {
+    // A proxy APPENDS the address it saw, so a caller who prepends an allowed
+    // address produces "<forged>, <real>". Trusting the leftmost entry would
+    // hand the allowlist to anyone who guessed an allowed IP; only the last
+    // entry was written by our proxy.
+    mvc.perform(
+            get("/v1/admin/stats")
+                .header("X-Api-Key", "test-key")
+                .header("X-Forwarded-For", "203.0.113.9, 192.0.2.5")
+                .with(remoteAddr("172.18.0.1")))
+        .andExpect(status().isForbidden());
+  }
+
+  @Test
+  void forgedForwardedForCannotBypassOnDirectConnection() throws Exception {
+    // No proxy in front: the header is entirely caller-supplied. It must not
+    // promote a disallowed caller, whatever it claims.
+    mvc.perform(
+            get("/v1/admin/stats")
+                .header("X-Api-Key", "test-key")
+                .header("X-Forwarded-For", "203.0.113.9, 198.51.100.7, 192.0.2.5")
+                .with(remoteAddr("192.0.2.5")))
+        .andExpect(status().isForbidden());
   }
 
   @Test

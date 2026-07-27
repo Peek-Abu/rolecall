@@ -63,15 +63,30 @@ public class AdminIpAllowlistInterceptor implements HandlerInterceptor {
 
   /**
    * Behind the Caddy reverse proxy the socket address is always the container's,
-   * so the real caller comes from X-Forwarded-For. Only the leftmost entry is
-   * trusted, and only because nothing but our own proxy can reach this port —
-   * the header is caller-supplied and must not be trusted on a directly exposed
-   * deployment.
+   * so the real caller comes from X-Forwarded-For.
+   *
+   * <p>We read the <strong>rightmost</strong> entry, not the leftmost. A proxy
+   * appends the address it received the connection from, so with exactly one
+   * trusted hop the last entry is the only one that proxy wrote — everything to
+   * its left was supplied by the caller and is forgeable. Reading the leftmost
+   * entry would let anyone bypass this allowlist by sending
+   * {@code X-Forwarded-For: <an-allowed-ip>}, since the proxy would simply
+   * append the real address after it.
+   *
+   * <p>The Caddyfile additionally pins the header to {@code {remote_host}}, so
+   * in the supported deployment the list holds exactly one entry either way.
+   * This parsing keeps the check sound if that config is ever changed back.
+   *
+   * <p>This is only correct for a single trusted proxy. Adding another hop
+   * (a CDN, a load balancer) shifts which entry is trustworthy and this method
+   * must be revisited alongside it.
    */
   private static String clientIp(HttpServletRequest request) {
     String forwarded = request.getHeader("X-Forwarded-For");
     if (forwarded != null && !forwarded.isBlank()) {
-      return forwarded.split(",")[0].trim();
+      String[] hops = forwarded.split(",");
+      String last = hops[hops.length - 1].trim();
+      if (!last.isEmpty()) return last;
     }
     return request.getRemoteAddr();
   }
