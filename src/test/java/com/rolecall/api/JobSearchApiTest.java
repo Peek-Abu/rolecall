@@ -50,4 +50,17 @@ class JobSearchApiTest extends AbstractPostgresTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.jobs[0].companyToken").value("acme"));
   }
+
+  @Test
+  void acceptsSortParameter() throws Exception {
+    mvc.perform(get("/v1/jobs").param("sort", "newest").header("X-Api-Key", "test-key"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.jobs").isArray());
+  }
+
+  @Test
+  void rejectsUnknownSortParameter() throws Exception {
+    mvc.perform(get("/v1/jobs").param("sort", "sideways").header("X-Api-Key", "test-key"))
+        .andExpect(status().isBadRequest());
+  }
 }

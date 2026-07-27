@@ -27,6 +27,7 @@ public class JobSearchService {
       List<String> exclude,
       List<String> location,
       Instant since,
+      SortOrder sort,
       boolean openOnly,
       int page,
       int pageSize) {
@@ -72,7 +73,7 @@ public class JobSearchService {
             + scoreExpr + " AS score, "
             + "ARRAY(SELECT t FROM unnest(?) AS t WHERE j.search_vector @@ websearch_to_tsquery('english', t)) AS matched "
             + "FROM jobs j " + where
-            + " ORDER BY score DESC, j.posted_at DESC NULLS LAST, j.id"
+            + " ORDER BY " + sort.sqlClause()
             + " LIMIT ? OFFSET ?";
 
     int offset = (page - 1) * pageSize;

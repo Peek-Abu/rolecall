@@ -87,6 +87,7 @@ Query params:
 | `exclude` | comma-separated | (none) | postings excluded when a term appears in the **title** |
 | `location` | comma-separated | (none) | at least one term must appear in the job's `location` |
 | `since` | `Nd` (e.g. `7d`, `30d`) or ISO date | (none) | filters by `posted_at` (falls back to `first_seen_at` if a board omits a date) |
+| `sort` | `relevance` \| `newest` | `relevance` | result ordering; an unknown value is a `400` |
 | `openOnly` | boolean | `true` | excludes postings whose `closed_at` is set |
 | `page` | int | `1` | 1-based page number |
 | `pageSize` | int | `25` | capped at `50` |
@@ -95,9 +96,18 @@ Ranking: each `include` term runs through Postgres
 `websearch_to_tsquery('english', term)` (handles multi-word phrases like
 `"full stack"`), OR'd together, matched against a generated `search_vector`
 column and ranked with `ts_rank`. The English stemmer means `engineering`,
-`engineers`, and `engineer` all match each other. Results are ordered by
-`score` desc, then `posted_at` desc. `exclude`/`location`/`since`/`openOnly`
-are applied as plain SQL filters on top.
+`engineers`, and `engineer` all match each other.
+`exclude`/`location`/`since`/`openOnly` are applied as plain SQL filters on top.
+
+Ordering is chosen by `sort`:
+
+- `relevance` (default) — `score` desc, then recency, then `id`.
+- `newest` — recency desc, then `score`, then `id`.
+
+Both order recency on `coalesce(posted_at, first_seen_at)`, because a large
+share of boards omit a posting date and sorting on `posted_at` alone would
+bury every undated job. The clause itself comes from the `SortOrder` enum, so
+no caller input ever reaches the `ORDER BY`.
 
 Example:
 
@@ -144,7 +154,7 @@ endpoint (kept lean at scale); only summary fields are.
   rotation; rows are not deleted).
 - `POST /v1/admin/ingest` — trigger an ingestion sweep immediately (runs
   asynchronously; returns `202 {"status": "started"}`). This is also how the
-  daily scheduled sweep is exercised on demand for dev/testing.
+  scheduled sweep is exercised on demand for dev/testing.
 
 ### Health & metrics
 
@@ -158,9 +168,13 @@ probes, not the data API.
 
 ## How ingestion works
 
-A single daily sweep (`rolecall.ingest.cron`, default `0 0 11 * * *` UTC) —
-or an on-demand `POST /v1/admin/ingest` — walks every `active`, non-`DEAD`
-board in `board_pool`:
+A sweep every 6 hours (`rolecall.ingest.cron`, default `0 0 2/6 * * *` UTC —
+02:00/08:00/14:00/20:00) — or an on-demand `POST /v1/admin/ingest` — walks
+every `active`, non-`DEAD` board in `board_pool`. Overlap is impossible: a
+sweep already in progress makes the next trigger a logged no-op, so a run that
+outlasts its window never stacks.
+
+Each sweep:
 
 1. **Concurrency & politeness** — boards are fetched on a virtual-thread
    worker pool, gated per host by a **semaphore** (max in-flight requests,
@@ -242,7 +256,7 @@ the board seeder, and API security (auth + admin + actuator).
 
 - **Java 21** — virtual threads for concurrent board fetching.
 - **Spring Boot 3** — Spring Web (REST API), Spring Data JPA (Postgres),
-  `@Scheduled` (daily ingestion trigger), Actuator (health/metrics).
+  `@Scheduled` (6-hourly ingestion trigger), Actuator (health/metrics).
 - **Postgres 16** — job store + generated `tsvector` full-text search column.
 - **Flyway** — versioned schema migrations.
 - **JDK `HttpClient`** — HTTP fetches, run on a virtual-thread executor.
@@ -275,3 +289,21 @@ own machine, change the following:
 - **The `/v1/**` API** requires the `X-Api-Key` header (constant-time
   checked) and should always be served over TLS in deployment so the key
   isn't sent in cleartext.
+- **Optional IP allowlist for admin.** Set `rolecall.admin-allowed-cidrs`
+  (env `ROLECALL_ADMIN_ALLOWED_CIDRS`) to a comma-separated list of IPs or
+  CIDR blocks to restrict `/v1/admin/**` to your own address on top of the
+  key — e.g. `ROLECALL_ADMIN_ALLOWED_CIDRS=203.0.113.7,198.51.100.0/24`.
+  Empty (the default) means key-only. The check runs *after* the key check,
+  so it can only narrow access, never widen it.
+
+  `/v1/jobs` is deliberately **not** covered. Its callers are server-side
+  functions in a consumer app (for the tracker, a Convex action), whose
+  egress addresses are neither stable nor published; an allowlist there
+  would break the client without warning the moment the platform moved
+  hosts. Keep that endpoint guarded by the key + TLS, and rotate the key if
+  it leaks.
+
+  Behind a reverse proxy the client address is read from the leftmost
+  `X-Forwarded-For` entry. That header is caller-supplied, so this is only
+  sound because Caddy is the sole route to the app port — do not enable the
+  allowlist on a deployment that exposes 8080 directly.

@@ -12,7 +12,7 @@ public class IngestionScheduler {
   }
 
   @Scheduled(cron = "${rolecall.ingest.cron}")
-  public void dailySweep() {
+  public void scheduledSweep() {
     ingestion.sweep();
   }
 }

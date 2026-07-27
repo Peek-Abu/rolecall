@@ -30,12 +30,14 @@ public class JobSearchController {
       @RequestParam(required = false) String exclude,
       @RequestParam(required = false) String location,
       @RequestParam(required = false) String since,
+      @RequestParam(required = false) String sort,
       @RequestParam(defaultValue = "true") boolean openOnly,
       @RequestParam(defaultValue = "1") int page,
       @RequestParam(defaultValue = "25") int pageSize) {
     return search.search(
         csv(include), csv(exclude), csv(location),
         parseSince(since),
+        SortOrder.parse(sort),
         openOnly,
         Math.max(1, page),
         Math.min(Math.max(1, pageSize), 50));

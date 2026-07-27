@@ -48,7 +48,7 @@ class JobSearchServiceTest extends AbstractPostgresTest {
 
   @Test
   void ranksTitleMatchesAboveDescriptionMatches() {
-    SearchResponse r = search.search(List.of("react"), List.of(), List.of(), null, true, 1, 25);
+    SearchResponse r = search.search(List.of("react"), List.of(), List.of(), null, SortOrder.RELEVANCE, true, 1, 25);
     List<String> ids = r.jobs().stream().map(j -> String.valueOf(j.id())).toList();
     // jobs 1,2,3 match "react" (5 is closed); title-weighted job 3 outranks description-only job 2
     assertThat(r.jobs()).hasSize(3);
@@ -61,7 +61,7 @@ class JobSearchServiceTest extends AbstractPostgresTest {
   void stemmingUnifiesWordForms() {
     // "engineering" should match titles containing "Engineer" via the english stemmer
     SearchResponse r =
-        search.search(List.of("engineering"), List.of(), List.of(), null, true, 1, 25);
+        search.search(List.of("engineering"), List.of(), List.of(), null, SortOrder.RELEVANCE, true, 1, 25);
     assertThat(r.jobs()).isNotEmpty();
     assertThat(r.jobs().get(0).title()).contains("Engineer");
   }
@@ -69,7 +69,7 @@ class JobSearchServiceTest extends AbstractPostgresTest {
   @Test
   void excludeIsTitleOnly() {
     SearchResponse r =
-        search.search(List.of("react"), List.of("senior"), List.of(), null, true, 1, 25);
+        search.search(List.of("react"), List.of("senior"), List.of(), null, SortOrder.RELEVANCE, true, 1, 25);
     assertThat(r.jobs()).extracting(JobDto::title).doesNotContain("Senior React Engineer");
     // job 2 mentions React only in description and has no "senior" in title -> stays
     assertThat(r.jobs()).extracting(JobDto::title).contains("Backend Engineer");
@@ -78,28 +78,56 @@ class JobSearchServiceTest extends AbstractPostgresTest {
   @Test
   void locationFilterMatchesSubstring() {
     SearchResponse r =
-        search.search(List.of("react"), List.of(), List.of("remote"), null, true, 1, 25);
+        search.search(List.of("react"), List.of(), List.of("remote"), null, SortOrder.RELEVANCE, true, 1, 25);
     assertThat(r.jobs()).allSatisfy(j -> assertThat(j.location().toLowerCase()).contains("remote"));
   }
 
   @Test
   void sinceAndOpenOnlyFilters() {
     Instant weekAgo = Instant.now().minus(7, ChronoUnit.DAYS);
-    SearchResponse r = search.search(List.of(), List.of(), List.of(), weekAgo, true, 1, 25);
+    SearchResponse r = search.search(List.of(), List.of(), List.of(), weekAgo, SortOrder.RELEVANCE, true, 1, 25);
     // job 4 is 40 days old, job 5 is closed -> 3 remain
     assertThat(r.total()).isEqualTo(3);
 
-    SearchResponse withClosed = search.search(List.of(), List.of(), List.of(), weekAgo, false, 1, 25);
+    SearchResponse withClosed = search.search(List.of(), List.of(), List.of(), weekAgo, SortOrder.RELEVANCE, false, 1, 25);
     assertThat(withClosed.total()).isEqualTo(4);
   }
 
   @Test
   void paginates() {
-    SearchResponse page1 = search.search(List.of(), List.of(), List.of(), null, true, 1, 2);
-    SearchResponse page2 = search.search(List.of(), List.of(), List.of(), null, true, 2, 2);
+    SearchResponse page1 = search.search(List.of(), List.of(), List.of(), null, SortOrder.RELEVANCE, true, 1, 2);
+    SearchResponse page2 = search.search(List.of(), List.of(), List.of(), null, SortOrder.RELEVANCE, true, 2, 2);
     assertThat(page1.jobs()).hasSize(2);
     assertThat(page1.hasMore()).isTrue();
     assertThat(page2.jobs()).hasSize(2);
     assertThat(page1.jobs().get(0).id()).isNotEqualTo(page2.jobs().get(0).id());
+  }
+
+  @Test
+  void newestSortOrdersByDateNotRelevance() {
+    // Relevance puts the title-weighted "Senior React Engineer" (3 days old) first.
+    SearchResponse byRelevance =
+        search.search(List.of("react"), List.of(), List.of(), null, SortOrder.RELEVANCE, true, 1, 25);
+    assertThat(byRelevance.jobs().get(0).title()).isEqualTo("Senior React Engineer");
+
+    // Newest puts the 1-day-old "Frontend Engineer" first despite a weaker match.
+    SearchResponse byNewest =
+        search.search(List.of("react"), List.of(), List.of(), null, SortOrder.NEWEST, true, 1, 25);
+    assertThat(byNewest.jobs().get(0).title()).isEqualTo("Frontend Engineer");
+    assertThat(byNewest.jobs()).hasSameSizeAs(byRelevance.jobs());
+    assertThat(byNewest.jobs())
+        .extracting(JobDto::postedAt)
+        .isSortedAccordingTo(java.util.Comparator.reverseOrder());
+  }
+
+  @Test
+  void newestSortRanksMissingPostedAtByFirstSeen() {
+    // Rows with no posted_at must not sink to the bottom: the ORDER BY coalesces
+    // to first_seen_at, which defaults to insertion time (i.e. right now).
+    insertJob("6", "React Engineer (undated)", "Remote", "React.", null, false);
+    SearchResponse r =
+        search.search(List.of("react"), List.of(), List.of(), null, SortOrder.NEWEST, true, 1, 25);
+    assertThat(r.jobs().get(0).title()).isEqualTo("React Engineer (undated)");
+    assertThat(r.jobs().get(0).postedAt()).isNull();
   }
 }
