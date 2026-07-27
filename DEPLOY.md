@@ -1,14 +1,14 @@
 # Deploying rolecall to an Oracle Cloud "Always Free" VM
 
 This runs the whole service (Spring Boot app + Postgres) via Docker Compose on a
-free, always-on ARM VM. Because the VM never sleeps, rolecall's built-in daily
+free, always-on ARM VM. Because the VM never sleeps, rolecall's built-in
 ingestion cron works with no external scheduler. Total cost: **$0**.
 
 ## Why this host
 
 Oracle Cloud's Always Free tier includes up to **4 Ampere A1 (ARM) cores + 24 GB
 RAM + 200 GB block storage**, always-on and non-expiring — enough to hold the
-full job pool and run the daily sweep. The trade-off is a slightly clunky console
+full job pool and run sweeps around the clock. The trade-off is a slightly clunky console
 and one firewall gotcha (documented below).
 
 ---
@@ -117,7 +117,7 @@ curl -s -H "X-Api-Key: $KEY" localhost:8080/v1/admin/stats               # board
 curl -s -H "X-Api-Key: $KEY" "localhost:8080/v1/jobs?include=react&pageSize=3"
 ```
 
-From here the **daily cron (11:00 UTC) runs automatically** — no external
+From here the **sweep cron (every 6h, 02:00/08:00/14:00/20:00 UTC) runs automatically** — no external
 scheduler needed, because the VM stays on.
 
 ## 8. (Optional) Load a larger board pool
@@ -182,6 +182,52 @@ Callers now use `https://rolecall-you.duckdns.org/v1/...` and the key travels
 encrypted. From here on, always start the stack with **both** compose files (the
 overlay is what runs Caddy). When you build the tracker's Discover view, it
 should call rolecall **server-side only** so the key never reaches a browser.
+
+## Optional: lock admin endpoints to your own IP
+
+The API key guards everything under `/v1/**`. You can additionally restrict the
+**admin** endpoints (`/v1/admin/stats`, `/boards`, `/ingest`) to the address you
+actually operate from, so a leaked key can still read jobs but cannot mutate the
+board pool or kick off sweeps.
+
+Find your public IP, then add it to `.env` on the VM:
+
+```bash
+curl -s https://api.ipify.org        # run this on YOUR laptop, not the VM
+
+# on the VM:
+echo 'ROLECALL_ADMIN_ALLOWED_CIDRS=203.0.113.7' >> ~/rolecall/.env
+docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d
+```
+
+Accepts a comma-separated mix of bare IPs and CIDR blocks
+(`203.0.113.7,198.51.100.0/24`). Verify:
+
+```bash
+# from the allowed address -> 200
+curl -s -H "X-Api-Key: $KEY" https://rolecall-you.duckdns.org/v1/admin/stats
+# from anywhere else -> {"error":"forbidden"}
+```
+
+Two caveats worth knowing before you turn this on:
+
+- **Home IPs usually rotate.** Most residential ISPs reassign your address every
+  few days. If admin starts returning `forbidden`, re-check `api.ipify.org` and
+  update the value — or use your ISP's `/24` if you'd rather not babysit it.
+  Leave the variable unset to disable the check entirely.
+- **Do not extend this to `/v1/jobs`.** That endpoint is called by the tracker's
+  Convex action, from Convex's infrastructure — not from Vercel, and not from
+  any address range you can predict or that Convex publishes. Allowlisting it
+  would break Discover the moment Convex moved hosts. It stays key-plus-TLS.
+
+The client IP comes from the **rightmost** `X-Forwarded-For` entry — the one
+Caddy itself wrote. Anything to its left was sent by the caller and could be
+forged, so trusting the leftmost entry would let anyone through by sending
+`X-Forwarded-For: <an-allowed-ip>`. The Caddyfile additionally replaces the
+header with the real peer address rather than appending to it.
+
+This holds for one proxy hop. If you ever put a CDN or load balancer in front of
+Caddy, revisit `AdminIpAllowlistInterceptor` before relying on the allowlist.
 
 ## Operating it
 

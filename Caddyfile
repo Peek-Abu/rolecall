@@ -2,5 +2,12 @@
 	# Terminate HTTPS here (automatic Let's Encrypt cert for $ROLECALL_DOMAIN)
 	# and forward to the app over the internal compose network. rolecall's
 	# 8080 is never exposed to the internet — only Caddy talks to it.
-	reverse_proxy rolecall:8080
+	reverse_proxy rolecall:8080 {
+		# Replace, never append. Caddy's default is to append the peer address to
+		# whatever X-Forwarded-For the client sent, which would let a caller
+		# prepend a forged address and defeat the admin IP allowlist. Setting it
+		# to {remote_host} discards client-supplied values outright, so the header
+		# always holds exactly one entry: the real peer.
+		header_up X-Forwarded-For {remote_host}
+	}
 }

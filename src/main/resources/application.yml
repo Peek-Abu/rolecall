@@ -17,10 +17,14 @@ spring:
 
 rolecall:
   api-key: ${ROLECALL_API_KEY:dev-key-change-me}
+  # Comma-separated IPs/CIDRs allowed to reach /v1/admin/**. Empty means no IP
+  # restriction (the API key alone guards admin). /v1/jobs is deliberately not
+  # covered: its callers are Convex actions with no stable egress range.
+  admin-allowed-cidrs: ${ROLECALL_ADMIN_ALLOWED_CIDRS:}
   seed:
     enabled: false
   ingest:
-    cron: "0 0 11 * * *"          # daily, 11:00 UTC
+    cron: "0 0 2/6 * * *"         # every 6h at 02:00/08:00/14:00/20:00 UTC
     per-host-concurrency: 6
     requests-per-second: 4.0
     failure-threshold: 5

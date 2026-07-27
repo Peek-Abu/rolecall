@@ -28,6 +28,9 @@ services:
       DB_USER: rolecall
       DB_PASSWORD: ${DB_PASSWORD:-rolecall}
       ROLECALL_API_KEY: ${ROLECALL_API_KEY:-dev-key-change-me}
+      # Optional: comma-separated IPs/CIDRs allowed to reach /v1/admin/**.
+      # Empty (the default) means API-key-only. See DEPLOY.md.
+      ROLECALL_ADMIN_ALLOWED_CIDRS: ${ROLECALL_ADMIN_ALLOWED_CIDRS:-}
       ROLECALL_SEED_ENABLED: "true"
     ports:
       - "8080:8080"
